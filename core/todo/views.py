@@ -1,4 +1,5 @@
 from django.shortcuts import redirect, get_object_or_404
+from django.core.cache import cache
 from django.views import View
 from django.views.generic.list import ListView
 from django.views.generic.edit import CreateView, UpdateView, DeleteView
@@ -11,11 +12,27 @@ from todo.models import Task, Status
 class Tasklist(LoginRequiredMixin, ListView):
     model = Task
     context_object_name = "tasks"
-    template_name = "todo/list_task.html"
+    template_name = "todo/task_list.html"
 
     def get_queryset(self):
-        return self.model.objects.filter(author=self.request.user.id)
+        user_id = self.request.user.id
+        cache_key = f"todo_tasks_user_{user_id}"
 
+        # Check Redis cache
+        tasks = cache.get(cache_key)
+
+        if tasks is None:
+            # Fetch tasks from database
+            tasks = list(
+                Task.objects.filter(
+                    author__user=self.request.user
+                )
+            )
+
+            # Store tasks in Redis for 5 minutes
+            cache.set(cache_key, tasks, timeout=300)
+
+        return tasks
 
 class TaskCreate(LoginRequiredMixin, CreateView):
     model = Task

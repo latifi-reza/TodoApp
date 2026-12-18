@@ -24,3 +24,12 @@ gunicorn
 psycopg2-binary
 # Email modules
 django-mail-templated
+
+
+# Background Process and cache 
+
+celery
+redis
+django-redis
+django-celery-beat
+django-redis

@@ -1,4 +1,11 @@
 services:
+  redis_todoapp:
+    container_name: redis_todoapp
+    image: redis
+    restart: always
+    ports:
+      - "6380:6379"  # Updated port mapping
+    command: redis-server --save 60 1 --loglevel warning       
   postgresql:
     image: postgres:latest
     container_name: postgresql
@@ -37,6 +44,7 @@ services:
       - DATABASE_PORT=${DATABASE_PORT}
     depends_on:
       - postgresql
+      - redis_todoapp
     mem_limit: 1g
 
   nginx:
@@ -50,6 +58,29 @@ services:
       - static_volume:/home/app/static
       - media_volume:/home/app/media
     depends_on:
+      - backend_todoapp
+      - redis_todoapp
+  worker_celery:
+    image: todoapp-celery
+    build: .
+    container_name: worker_celery
+    command: celery -A core worker --loglevel warning
+    user: "myuser"
+    volumes:
+      - ./core:/app/
+    environment:
+      - SECRET_KEY=${SECRET_KEY}
+      - DEBUG=${DEBUG}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS}
+      - DATABASE_ENGINE=${DATABASE_ENGINE}
+      - DATABASE_NAME=${DATABASE_NAME}
+      - DATABASE_USER=${DATABASE_USER}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD}
+      - DATABASE_HOST=${DATABASE_HOST}
+      - DATABASE_PORT=${DATABASE_PORT}
+    depends_on:
+      - redis_todoapp
+      - postgresql
       - backend_todoapp
 
 volumes:

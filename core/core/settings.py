@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "drf_yasg",
     "djoser",
     "mail_templated",
+    "django_celery_beat",
 ]
 
 MIDDLEWARE = [
@@ -145,3 +146,20 @@ REST_FRAMEWORK = {
     ]
 }
 
+# Celery configuration
+CELERY_BROKER_URL = "redis://redis_todoapp:6379/1"
+
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+
+# Django Redis Cache configuration
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": "redis://redis_todoapp:6379/2",
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+        },
+        "TIMEOUT": 300,
+    }
+}
