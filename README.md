@@ -621,6 +621,18 @@ Check worker status from the Django project:
 ```bash
 docker compose exec backend_todoapp celery -A core inspect ping
 ```
+see active worker
+```
+docker compose exec backend_todoapp celery -A core inspect active
+```
+
+```
+docker compose exec backend_todoapp celery -A core inspect active_queues
+```
+
+```
+docker compose exec backend_todoapp celery -A core inspect stats
+```
 
 A responsive worker should return a `pong` response.
 
