@@ -595,9 +595,9 @@ Inspect available keys:
 SCAN 0 MATCH "*" COUNT 100
 ```
 
-'''All keys
+```All keys
 KEYS *
-'''
+```
 
 Check Redis information:
 
