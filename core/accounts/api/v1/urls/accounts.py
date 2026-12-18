@@ -9,7 +9,7 @@ from ..views import (
     ChangePasswordApiView,
     ActivationApiView,
     ActivationResendApiView,
-)  # SendEmail
+)  #
 from rest_framework_simplejwt.views import (
     TokenRefreshView,
     TokenVerifyView,
@@ -30,9 +30,6 @@ urlpatterns = [
         ActivationResendApiView.as_view(),
         name="activation-resend",
     ),
-    # Verify
-    # path('send-email',SendEmail.as_view(),name="send-email"),
-    # Change Password
     path(
         "change-password",
         ChangePasswordApiView.as_view(),
