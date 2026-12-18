@@ -4,6 +4,8 @@
 ![Python](https://img.shields.io/badge/Python-3.11-blue.svg)
 ![Django](https://img.shields.io/badge/Django-4.2-green.svg)
 ![Docker](https://img.shields.io/badge/Docker-Compose-blue.svg)
+![Redis](https://img.shields.io/badge/Redis-Cache-red.svg)
+![Celery](https://img.shields.io/badge/Celery-Background%20Tasks-green.svg)
 
 TodoApp is a task management application built with Django. It provides a user-friendly interface for managing daily tasks, allowing users to create, update, complete, and delete their tasks.
 
@@ -21,13 +23,15 @@ The project also provides REST API endpoints and integrates several technologies
 - [Database Initialization](#database-initialization)
 - [Accessing the Application](#accessing-the-application)
 - [API Documentation](#api-documentation)
-- [Background Tasks](#background-tasks)
+- [Redis Caching](#redis-caching)
+- [Celery Background Tasks](#celery-background-tasks)
 - [Performance Testing](#performance-testing)
 - [Code Quality](#code-quality)
 - [Useful Docker Commands](#useful-docker-commands)
 - [Contributing](#contributing)
 - [License](#license)
 - [Acknowledgements](#acknowledgements)
+- [Future Improvements](#future-improvements)
 
 ---
 
@@ -41,6 +45,7 @@ The project also provides REST API endpoints and integrates several technologies
 - **API Documentation:** Interactive API documentation using Swagger and Redoc.
 - **Background Tasks:** Asynchronous task processing using Celery and Redis.
 - **Caching:** Redis-based caching to improve application performance.
+- **Cache Invalidation:** Automatically invalidate user-specific task caches when tasks are created, updated, or deleted.
 - **Database:** PostgreSQL for persistent data storage.
 - **Reverse Proxy:** Nginx for handling incoming HTTP requests.
 - **Containerization:** Docker and Docker Compose for deployment.
@@ -60,6 +65,7 @@ The project also provides REST API endpoints and integrates several technologies
 | PostgreSQL | Relational database |
 | Redis | Caching and message broker |
 | Celery | Background task processing |
+| django-redis | Django Redis cache backend |
 | Gunicorn | WSGI application server |
 | Nginx | Web server and reverse proxy |
 | Docker | Containerization |
@@ -76,7 +82,7 @@ The project also provides REST API endpoints and integrates several technologies
 
 The application uses a multi-container architecture managed by Docker Compose.
 
-Main services:
+### Main Services
 
 | Service | Description |
 |---|---|
@@ -89,22 +95,32 @@ Main services:
 ### Request Flow
 
 ```text
-                 Client / Browser
-                        |
-                        |
-                     Nginx
-                        |
-                        |
-                 Django / Gunicorn
-                        |
-              +---------+---------+
-              |                   |
-          PostgreSQL            Redis
-                                  |
-                               Celery
-                                  |
-                            Background Tasks
+                   Client / Browser
+                          |
+                        Nginx
+                          |
+                   Django / Gunicorn
+                          |
+              +-----------+-----------+
+              |                       |
+          PostgreSQL                Redis
+              |                  +----+----+
+              |                  |         |
+          Persistent DB        Cache     Celery
+                                          |
+                                    Background Tasks
 ```
+
+### Redis Database Separation
+
+The project uses separate Redis logical databases for different purposes:
+
+| Redis Database | Purpose |
+|---|---|
+| DB 1 | Celery message broker |
+| DB 2 | Django application cache |
+
+This separation makes Redis usage easier to organize and troubleshoot.
 
 ---
 
@@ -139,18 +155,15 @@ cd TodoApp
 
 Create or update the `.env` file in the project root directory.
 
-Configure the required application settings, including:
-
 ```env
-# Secret key for Django
-SECRET_KEY=
-
-# Debug flag
+# Django configuration
+SECRET_KEY=your_secure_secret_key
 DEBUG=True
 
-#CSRF settings
+# CSRF settings
 CSRF_TRUSTED_ORIGINS=http://192.168.56.204,http://localhost
 
+# Allowed hosts
 ALLOWED_HOSTS=192.168.56.204,192.168.56.1,localhost,127.0.0.1
 
 # Database settings
@@ -162,7 +175,7 @@ DATABASE_HOST=postgresql
 DATABASE_PORT=5432
 ```
 
-Make sure to configure the remaining required variables, such as `SECRET_KEY` and `CSRF_TRUSTED_ORIGINS`, according to your environment.
+Make sure to configure the remaining required variables according to your environment.
 
 **Important:** Never commit your production `.env` file or database credentials to Git.
 
@@ -174,7 +187,7 @@ Build all application images without using the build cache:
 docker compose build --no-cache
 ```
 
-Alternatively, to build a standalone image using the Dockerfile:
+Alternatively, build a standalone image using the Dockerfile:
 
 ```bash
 docker build -t todoapp .
@@ -206,23 +219,23 @@ docker compose logs -f
 
 After starting the containers, initialize the Django database.
 
-### 1. Create Database Migrations
+### 1. Apply Database Migrations
 
-```bash
-docker compose exec -u root backend_todoapp python manage.py makemigrations
-```
-
-### 2. Apply Database Migrations
+Migration files should already exist in the Git repository.
 
 ```bash
 docker compose exec -u root backend_todoapp python manage.py migrate
 ```
 
-### 3. Create the Completed Status
+To inspect migration status:
+
+```bash
+docker compose exec backend_todoapp python manage.py showmigrations
+```
+
+### 2. Create the Completed Status
 
 The application requires a status named `Completed` to allow users to mark their tasks as completed.
-
-Create it using Django Shell:
 
 ```bash
 docker compose exec -u root backend_todoapp python manage.py shell -c "from todo.models import Status; Status.objects.get_or_create(name='Completed')"
@@ -232,15 +245,24 @@ This command uses `get_or_create()`, so it will not create duplicate `Completed`
 
 **Note:** If your application uses other task statuses, make sure they are initialized as well.
 
-### 4. Create a Superuser
-
-Create an administrator account to access the Django Admin panel:
+### 3. Create a Superuser
 
 ```bash
 docker compose exec -u root backend_todoapp python manage.py createsuperuser
 ```
 
 Follow the instructions to enter your email and password.
+
+### Development: Creating Migrations
+
+When database models change during development, generate migration files:
+
+```bash
+python manage.py makemigrations
+python manage.py migrate
+```
+
+Commit the generated migration files to Git before deploying the application.
 
 ---
 
@@ -281,19 +303,321 @@ You can use these interfaces to explore available endpoints and test API request
 
 ---
 
-## Background Tasks
+## Redis Caching
 
-The project integrates Celery and Redis to demonstrate asynchronous task processing.
+TodoApp uses Redis as a Django cache backend to reduce repeated database queries and improve application response times.
 
-- Redis acts as the message broker.
-- Celery workers execute background tasks.
-- Django applications can submit tasks to Celery without blocking normal HTTP requests.
+The application uses `django-redis` to integrate Django with Redis.
 
-Check Celery worker logs:
+### 1. Django Cache Configuration
+
+In `settings.py`:
+
+```python
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": "redis://redis_todoapp:6379/2",
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+        },
+        "TIMEOUT": 300,
+    }
+}
+```
+
+Redis DB 2 is dedicated to Django caching.
+
+### 2. Cache Implementation
+
+The Todo list uses a user-specific cache key.
+
+```python
+from django.core.cache import cache
+
+class Tasklist(LoginRequiredMixin, ListView):
+    model = Task
+    context_object_name = "tasks"
+    template_name = "todo/task_list.html"
+
+    def get_queryset(self):
+        user_id = self.request.user.id
+        cache_key = f"todo_tasks_user_{user_id}"
+
+        tasks = cache.get(cache_key)
+
+        if tasks is None:
+            tasks = list(
+                Task.objects.filter(
+                    author__user=self.request.user
+                )
+            )
+
+            cache.set(cache_key, tasks, timeout=300)
+
+        return tasks
+```
+
+**How it works:**
+
+1. Django checks Redis for the user's task list.
+2. If the cache exists, Django returns the cached data.
+3. If the cache does not exist, Django queries PostgreSQL.
+4. Django stores the result in Redis for 300 seconds.
+5. Subsequent requests can retrieve the task list from Redis.
+
+### 3. Cache Invalidation
+
+To prevent stale data, the application uses Django signals.
+
+Whenever a task is created, updated, or deleted, the corresponding user's cache is invalidated.
+
+Example: `todo/signals.py`
+
+```python
+from django.core.cache import cache
+from django.db.models.signals import post_save, post_delete
+from django.dispatch import receiver
+
+from todo.models import Task
+
+
+def clear_task_cache(user_id):
+    cache_key = f"todo_tasks_user_{user_id}"
+    cache.delete(cache_key)
+
+
+@receiver(post_save, sender=Task)
+def task_saved(sender, instance, **kwargs):
+    if instance.author_id:
+        user_id = instance.author.user_id
+        clear_task_cache(user_id)
+
+
+@receiver(post_delete, sender=Task)
+def task_deleted(sender, instance, **kwargs):
+    if instance.author_id:
+        user_id = instance.author.user_id
+        clear_task_cache(user_id)
+```
+
+Register the signals in `todo/apps.py`:
+
+```python
+from django.apps import AppConfig
+
+
+class TodoConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "todo"
+
+    def ready(self):
+        import todo.signals
+```
+
+Make sure the application is registered in `INSTALLED_APPS`:
+
+```python
+"todo.apps.TodoConfig",
+```
+
+**Note:** Django signals are triggered by normal model `save()` and `delete()` operations. Bulk operations such as `QuerySet.update()` and `QuerySet.delete()` do not trigger the same model signals for every affected object. Handle cache invalidation explicitly when using bulk operations.
+
+### 4. Test Cache from Django Shell
+
+Open Django Shell:
+
+```bash
+docker compose exec backend_todoapp python manage.py shell
+```
+
+Set a test cache:
+
+```python
+from django.core.cache import cache
+
+cache.set("test_cache", "Redis is working", timeout=300)
+```
+
+Read the cache:
+
+```python
+cache.get("test_cache")
+```
+
+Expected output:
+
+```text
+'Redis is working'
+```
+
+Check whether a key exists:
+
+```python
+cache.has_key("test_cache")
+```
+
+Expected output:
+
+```text
+True
+```
+
+Delete the test cache:
+
+```python
+cache.delete("test_cache")
+```
+
+Verify deletion:
+
+```python
+cache.get("test_cache")
+```
+
+Expected output:
+
+```text
+None
+```
+
+### 5. Check Todo Cache from Django Shell
+
+```python
+from django.core.cache import cache
+
+user_id = 1
+cache_key = f"todo_tasks_user_{user_id}"
+
+cache.get(cache_key)
+cache.has_key(cache_key)
+```
+
+If the Todo page has already been opened by this user, the cache should contain the task list.
+
+### 6. Check Redis Directly Using Redis CLI
+
+Enter the Redis container:
+
+```bash
+docker compose exec redis_todoapp redis-cli
+```
+
+Select the Django cache database:
+
+```redis
+SELECT 2
+```
+
+Find cache keys:
+
+```redis
+SCAN 0 MATCH "*todo_tasks_user_*" COUNT 100
+```
+
+Check whether the cache contains a key:
+
+```redis
+EXISTS <cache_key>
+```
+
+Check the remaining expiration time:
+
+```redis
+TTL <cache_key>
+```
+
+**Important:** Django Redis Cache uses a generated key containing a prefix and version. The actual Redis key may not be identical to the logical key used in Python.
+
+Django cache values may also be serialized or compressed, so use Django Shell to read the actual cached Python objects.
+
+### 7. Test Cache Invalidation
+
+Follow these steps:
+
+| Step | Action | Expected Result |
+|---|---|---|
+| 1 | Open Todo page | Tasks are fetched from PostgreSQL |
+| 2 | Open Todo page again | Tasks are retrieved from Redis |
+| 3 | Create a new task | User-specific cache is deleted |
+| 4 | Open Todo page again | Updated tasks are fetched from PostgreSQL |
+| 5 | Check Redis | A new cache entry is created |
+
+---
+
+## Celery Background Tasks
+
+TodoApp integrates Celery with Redis to demonstrate asynchronous task processing.
+
+### 1. Celery Configuration
+
+In `settings.py`:
+
+```python
+CELERY_BROKER_URL = "redis://redis_todoapp:6379/1"
+
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+```
+
+Redis DB 1 is used as the Celery message broker.
+
+### 2. Celery Worker
+
+The Docker Compose service `worker_celery` runs the Celery worker:
 
 ```bash
 docker compose logs -f worker_celery
 ```
+
+Check running containers:
+
+```bash
+docker compose ps
+```
+
+### 3. Redis Broker Inspection
+
+Enter Redis CLI:
+
+```bash
+docker compose exec redis_todoapp redis-cli
+```
+
+Select the Celery Redis database:
+
+```redis
+SELECT 1
+```
+
+Inspect available keys:
+
+```redis
+SCAN 0 MATCH "*" COUNT 100
+```
+
+Check Redis information:
+
+```redis
+INFO
+```
+
+**Note:** Redis DB 1 is used by Celery. Its keys and data structures are managed by Celery and should not be modified manually during normal operation.
+
+### 4. Celery Logs
+
+Follow worker logs:
+
+```bash
+docker compose logs -f worker_celery
+```
+
+Check worker status from the Django project:
+
+```bash
+docker compose exec backend_todoapp celery -A core inspect ping
+```
+
+A responsive worker should return a `pong` response.
 
 ---
 
@@ -343,6 +667,12 @@ docker compose logs -f
 
 ```bash
 docker compose logs -f backend_todoapp
+```
+
+### View Celery Logs
+
+```bash
+docker compose logs -f worker_celery
 ```
 
 ### Enter the Django Container
