@@ -1,50 +1,89 @@
-version: "3.9"
-
 services:
-  redis:
-    container_name: redis
+  redis_todoapp:
+    container_name: redis_todoapp
     image: redis
     restart: always
     ports:
-    - "6379:6379"
-    command: redis-server --save 60 1 --loglevel warning
+      - "6380:6379"  # Updated port mapping
+    command: redis-server --save 60 1 --loglevel warning       
+  postgresql:
+    image: postgres:latest
+    container_name: postgresql
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME}
+      POSTGRES_USER: ${DATABASE_USER}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
 
   backend_todoapp:
+    image: todoapp-backend:v1
     build: .
     container_name: backend_todoapp
-    command: python manage.py runserver 0.0.0.0:8000
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py collectstatic --noinput &&
+             gunicorn core.wsgi:application --bind 0.0.0.0:8000"
     volumes:
       - ./core:/app
-    ports:
-      - "8000:8000"
+      - static_volume:/app/static
+      - media_volume:/app/media
+    expose:
+      - "8000"
     environment:
-      - SECRET_KEY=test
-      - DEBUG=True
+      - SECRET_KEY=${SECRET_KEY}
+      - DEBUG=${DEBUG}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS}
+      - DATABASE_ENGINE=${DATABASE_ENGINE}
+      - DATABASE_NAME=${DATABASE_NAME}
+      - DATABASE_USER=${DATABASE_USER}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD}
+      - DATABASE_HOST=${DATABASE_HOST}
+      - DATABASE_PORT=${DATABASE_PORT}
     depends_on:
-      - redis
+      - postgresql
+      - redis_todoapp
+    mem_limit: 1g
 
-  worker:
-    build: .
-    command: celery -A core worker --loglevel=info
+  nginx:
+    image: nginx
+    container_name: nginx
+    restart: always
+    ports:
+      - "80:80"
     volumes:
-      - ./core:/app
+      - ./default.conf:/etc/nginx/conf.d/default.conf
+      - static_volume:/home/app/static
+      - media_volume:/home/app/media
     depends_on:
-      - redis
+      - backend_todoapp
+      - redis_todoapp
+  worker_celery:
+    image: todoapp-celery
+    build: .
+    container_name: worker_celery
+    command: celery -A core worker --loglevel warning
+    user: "myuser"
+    volumes:
+      - ./core:/app/
+    environment:
+      - SECRET_KEY=${SECRET_KEY}
+      - DEBUG=${DEBUG}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS}
+      - DATABASE_ENGINE=${DATABASE_ENGINE}
+      - DATABASE_NAME=${DATABASE_NAME}
+      - DATABASE_USER=${DATABASE_USER}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD}
+      - DATABASE_HOST=${DATABASE_HOST}
+      - DATABASE_PORT=${DATABASE_PORT}
+    depends_on:
+      - redis_todoapp
+      - postgresql
       - backend_todoapp
 
-  smtp4dev:
-      image: rnwood/smtp4dev:v3
-      restart: always
-      ports:
-        - '5000:80'
-        - '25:25'
-        - '143:143'
-      volumes:
-        # This is where smtp4dev stores the database..
-          - smtp4dev-data:/smtp4dev
-      environment:
-        - ServerOptions__HostName=smtp4dev
-
-
 volumes:
-  smtp4dev-data:
+  static_volume:
+  media_volume:
+  postgres_data:

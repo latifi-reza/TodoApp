@@ -17,7 +17,7 @@ DEBUG = env.bool("DEBUG", default=False)  # Handle DEBUG appropriately
 
 # ALLOWED_HOSTS setting
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
-
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 # Application definition
 
 INSTALLED_APPS = [
@@ -34,8 +34,8 @@ INSTALLED_APPS = [
     "rest_framework_simplejwt",
     "django_filters",
     "drf_yasg",
-    "mail_templated",
     "djoser",
+    "mail_templated",
     "django_celery_beat",
 ]
 
@@ -133,7 +133,7 @@ STATICFILES_DIRS = [
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-# LOGIN_URL = "/accounts/login"
+LOGIN_URL = "/accounts/login"
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -146,31 +146,20 @@ REST_FRAMEWORK = {
     ]
 }
 
-# Email Verify
-# EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_USE_TLS = False
-EMAIL_HOST = "smtp4dev"
-EMAIL_PORT = 25
-EMAIL_HOST_USER = ""
-EMAIL_HOST_PASSWORD = ""
+# Celery configuration
+CELERY_BROKER_URL = "redis://redis_todoapp:6379/1"
+
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
 
-# celery configs
-CELERY_BROKER_URL = (
-    "redis://redis_todoapp:6379/1"  # Update the hostname to redis_todoapp
-)
-
-
-# caching configs
+# Django Redis Cache configuration
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": "redis://redis_todoapp:6379/2",  # Update the hostname to redis_todoapp
+        "LOCATION": "redis://redis_todoapp:6379/2",
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
         },
+        "TIMEOUT": 300,
     }
 }
-
-CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True

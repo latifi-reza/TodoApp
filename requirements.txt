@@ -10,18 +10,21 @@ Markdown
 django-filter
 drf-yasg[validation]
 djangorestframework-simplejwt
-
-# Deployment modules
-
-# Email modules
-django-mail-templated
-
 djoser
 black
 flake8
 pytest
 pytest-django
 Faker
+
+# deployment module
+gunicorn
+
+# For PostgreSQL (uncomment if using PostgreSQL)
+psycopg2-binary
+# Email modules
+django-mail-templated
+
 
 # Background Process and cache 
 
@@ -30,9 +33,3 @@ redis
 django-redis
 django-celery-beat
 django-redis
-
-# deployment module
-gunicorn
-
-# For PostgreSQL (uncomment if using PostgreSQL)
-psycopg2-binary
