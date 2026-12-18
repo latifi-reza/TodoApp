@@ -131,7 +131,7 @@ docker compose version
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/reza72rg/TodoApp.git
+git clone https://github.com/latifi-reza/TodoApp.git
 cd TodoApp
 ```
 
@@ -142,10 +142,18 @@ Create or update the `.env` file in the project root directory.
 Configure the required application settings, including:
 
 ```env
-DEBUG=False
+# Secret key for Django
+SECRET_KEY=
 
-ALLOWED_HOSTS=localhost,127.0.0.1
+# Debug flag
+DEBUG=True
 
+#CSRF settings
+CSRF_TRUSTED_ORIGINS=http://192.168.56.204,http://localhost
+
+ALLOWED_HOSTS=192.168.56.204,192.168.56.1,localhost,127.0.0.1
+
+# Database settings
 DATABASE_ENGINE=django.db.backends.postgresql
 DATABASE_NAME=todoapp_postgresql
 DATABASE_USER=your_database_user
